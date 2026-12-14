@@ -101,7 +101,14 @@
 
     async function loadTaken(notify) {
       try {
-        const d = await fetch('/api/seats').then(r => r.json());
+        const res = await fetch('/api/seats');
+        const d = await res.json().catch(() => ({}));
+        if (!res.ok || !Array.isArray(d.taken)) {
+          if (!loadTaken.warned) toast(d.error || 'Tidak dapat terhubung ke server pemesanan.', 8000);
+          loadTaken.warned = true;
+          return;
+        }
+        loadTaken.warned = false;
         taken = new Set(d.taken);
         const lost = [...selected].filter(s => taken.has(s));
         lost.forEach(s => selected.delete(s));

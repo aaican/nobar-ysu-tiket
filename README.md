@@ -30,13 +30,30 @@ File `admin.config.json` sudah masuk `.gitignore`.
 
 ## Data
 
-Pemesanan disimpan di `data/bookings.json` (dibuat otomatis). Server memeriksa ketersediaan kursi
-sebelum menyimpan, sehingga satu kursi tidak bisa dipesan dua kali. Membatalkan pemesanan di dashboard
-membuat kursinya tersedia kembali.
+- **Lokal** (`npm start`): pemesanan disimpan di `data/bookings.json` (dibuat otomatis).
+- **Vercel**: pemesanan disimpan di **Upstash Redis**. Setiap kursi dikunci secara atomik,
+  sehingga satu kursi tidak bisa dipesan dua kali walaupun dipesan bersamaan.
 
+Membatalkan pemesanan di dashboard membuat kursinya tersedia kembali.
 Ubah detail acara (harga, tanggal, rekening, denah) di `public/js/config.js`.
 
-## Catatan deploy
+## Deploy ke Vercel
 
-Aplikasi ini butuh server Node yang berjalan terus dan disk yang persisten (misalnya VPS).
-Hosting serverless tanpa disk persisten akan kehilangan `data/bookings.json`; untuk itu ganti penyimpanan ke database.
+Struktur yang dipakai Vercel:
+
+- `public/` - halaman web (statis)
+- `api/index.js` - Vercel Function untuk semua `/api/*` (diarahkan oleh `vercel.json`)
+- `lib/` - logika API dan penyimpanan (dipakai bersama dengan `server.js` lokal)
+
+Langkah di dashboard Vercel:
+
+1. **Storage -> Create Database -> Upstash (Redis)**, lalu hubungkan ke project ini.
+   Vercel otomatis menambahkan `KV_REST_API_URL` dan `KV_REST_API_TOKEN`
+   (atau `UPSTASH_REDIS_REST_URL` dan `UPSTASH_REDIS_REST_TOKEN`; keduanya didukung).
+2. **Settings -> Environment Variables**, tambahkan:
+   - `ADMIN_USER` - username admin
+   - `ADMIN_PASS` - password admin
+   - `ADMIN_SECRET` - teks acak panjang untuk menandatangani token login admin
+3. **Redeploy** (atau push commit baru) agar variabel di atas terbaca.
+
+Cek koneksi: buka `https://<domain-anda>/api/health`. Harus tampil `"storage":"redis"` dan `"adminConfigured":true`.
