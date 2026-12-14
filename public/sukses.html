@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pemesanan Berhasil &middot; NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav static">
+    <a class="brand" href="/">Nobar YSU<small>Satu Umat</small></a>
+    <div class="nav-links"><a href="/">Beranda</a></div>
+  </nav>
+
+  <div class="center-page">
+    <div id="notFound" class="hidden" style="text-align:center">
+      <h1>Pemesanan tidak ditemukan</h1>
+      <p style="color:var(--muted)">Kode pemesanan tidak valid.</p>
+      <a class="btn btn-red" href="/">Kembali ke beranda</a>
+    </div>
+
+    <div id="content" class="hidden">
+      <div class="success-hero">
+        <div class="check-circle">
+          <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>
+        </div>
+        <h1>Pemesanan Berhasil!</h1>
+        <p>Terima kasih, <b id="sName"></b>. Kursi Anda sudah tercatat dan tidak bisa dipesan orang lain.</p>
+      </div>
+
+      <div class="ticket">
+        <img src="assets/backdrop.jpg" alt="">
+        <div class="ticket-body">
+          <h2>The Sun Gazer &ndash; Nobar Amal</h2>
+          <div class="code">Kode: <span id="sCode"></span></div>
+          <div class="ticket-grid">
+            <div><small>Tanggal</small><b>Sabtu, 26 Des 2026</b></div>
+            <div><small>Jam</small><b>09.30 WIB</b></div>
+            <div><small>Bioskop</small><b>CGV fX Sudirman</b></div>
+            <div><small>WhatsApp</small><b id="sWa"></b></div>
+            <div><small>Kursi</small><b id="sSeats"></b></div>
+            <div><small>Total</small><b id="sTotal"></b></div>
+            <div><small>Status</small><b id="sStatus"></b></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pay-box">
+        <h3>Selesaikan Pembayaran</h3>
+        <p>Transfer sebesar <b id="sTotal2"></b> ke:</p>
+        <div class="acc">303 911 7070</div>
+        <p>Bank Muamalat Indonesia (Kode Bank: 147) &middot; a.n. <b>Yayasan Satu Umat</b><br>
+          atau scan QRIS pada poster acara.</p>
+        <p>Setelah transfer, kirim bukti pembayaran beserta kode pemesanan ke WhatsApp panitia 0811 1011 7070.</p>
+        <div class="actions-row">
+          <a class="btn btn-white btn-sm" id="waLink" target="_blank" rel="noopener">Kirim Bukti via WhatsApp</a>
+          <button class="btn btn-outline btn-sm" onclick="window.print()">Cetak / Simpan</button>
+          <a class="btn btn-outline btn-sm" href="/" onclick="Buyer.clear()">Pesan Lagi</a>
+        </div>
+      </div>
+
+      <div class="admin-cta">
+        <span>Khusus panitia: lihat laporan seluruh pemesanan tiket.</span>
+        <a class="btn btn-gray btn-sm" href="admin.html">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+          Dashboard Admin
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    const STATUS = { pending: 'Menunggu pembayaran', paid: 'Lunas', cancelled: 'Dibatalkan' };
+    const code = new URLSearchParams(location.search).get('kode') || '';
+    fetch('/api/bookings/' + encodeURIComponent(code))
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(b => {
+        document.getElementById('sName').textContent = b.name;
+        document.getElementById('sCode').textContent = b.code;
+        document.getElementById('sWa').textContent = formatWhatsapp(b.whatsapp);
+        document.getElementById('sSeats').textContent = b.seats.join(', ');
+        document.getElementById('sTotal').textContent = EVENT.formatRupiah(b.total);
+        document.getElementById('sTotal2').textContent = EVENT.formatRupiah(b.total);
+        document.getElementById('sStatus').textContent = STATUS[b.status] || b.status;
+        const msg = `Assalamu'alaikum, saya ${b.name} ingin konfirmasi pembayaran Nobar Amal "The Sun Gazer".\n` +
+          `Kode: ${b.code}\nKursi: ${b.seats.join(', ')}\nTotal: ${EVENT.formatRupiah(b.total)}`;
+        document.getElementById('waLink').href = `https://wa.me/${EVENT.contact.whatsapp}?text=${encodeURIComponent(msg)}`;
+        document.getElementById('content').classList.remove('hidden');
+      })
+      .catch(() => document.getElementById('notFound').classList.remove('hidden'));
+  </script>
+</body>
+</html>

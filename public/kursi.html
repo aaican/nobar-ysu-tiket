@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pilih Kursi &middot; NOBAR AMAL "The Sun Gazer"</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <nav class="nav static">
+    <a class="brand" href="/">Nobar YSU<small>Satu Umat</small></a>
+    <div class="nav-links"><a href="/" id="changeBuyer">Ganti pemesan</a></div>
+  </nav>
+
+  <div class="booking-head">
+    <img src="assets/poster.png" alt="">
+    <div>
+      <h1>The Sun Gazer &ndash; Nobar Amal</h1>
+      <p>CGV fX Sudirman &middot; Sabtu, 26 Desember 2026 &middot; 09.30 WIB &middot; Rp 100.000 / kursi</p>
+    </div>
+    <div class="buyer-chip">Pemesan<strong id="buyerName"></strong><span id="buyerWa"></span></div>
+  </div>
+
+  <div class="seat-wrap">
+    <div class="seat-scroller" id="map"></div>
+    <div class="legend">
+      <span><i style="background:var(--seat)"></i>Tersedia</span>
+      <span><i style="background:var(--red);box-shadow:0 0 0 2px #fff inset"></i>Dipilih</span>
+      <span><i style="background:#2a2a2a;border:1px solid #444"></i>Sudah dipesan</span>
+      <span><i style="background:#e3b47e"></i>Area kursi roda</span>
+      <span><i style="background:#5b8def"></i>Pintu masuk/keluar</span>
+    </div>
+    <p style="text-align:center;color:var(--dim);font-size:13px">Klik nomor kursi untuk memilih. Maksimal <span id="maxSeats"></span> kursi per pemesanan.</p>
+  </div>
+
+  <div class="checkout-bar">
+    <div class="seats-picked">
+      <small>Kursi dipilih</small>
+      <div class="list" id="pickedList">Belum ada kursi</div>
+    </div>
+    <div class="total"><small>Total</small><strong id="total">Rp 0</strong></div>
+    <button class="btn btn-red" id="btnOrder" disabled>Pesan Sekarang</button>
+  </div>
+
+  <!-- Modal konfirmasi -->
+  <div class="modal hidden" id="confirm" role="dialog" aria-modal="true">
+    <div class="modal-box">
+      <button class="modal-close" data-close aria-label="Tutup">&times;</button>
+      <h2>Konfirmasi</h2>
+      <p class="sub">Pastikan data pemesanan sudah benar.</p>
+      <p class="kv"><span>Nama:</span> <b id="cName"></b></p>
+      <p class="kv"><span>WhatsApp:</span> <b id="cWa"></b></p>
+      <p class="kv"><span>Kursi:</span> <b id="cSeats"></b></p>
+      <p class="kv"><span>Total:</span> <b id="cTotal"></b> <span>(termasuk tiket + donasi Palestina)</span></p>
+      <div class="alert alert-error hidden" id="cErr" style="margin-top:14px"></div>
+      <div class="actions-row">
+        <button class="btn btn-red" id="btnConfirm">Ya, Pesan</button>
+        <button class="btn btn-outline" data-close>Batal</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    const buyer = Buyer.get();
+    if (!buyer) location.replace('/#pesan');
+
+    document.getElementById('buyerName').textContent = buyer ? buyer.name : '';
+    document.getElementById('buyerWa').textContent = buyer ? formatWhatsapp(buyer.whatsapp) : '';
+    document.getElementById('maxSeats').textContent = EVENT.maxSeatsPerBooking;
+    document.getElementById('changeBuyer').href = '/#pesan';
+
+    let taken = new Set();
+    const selected = new Set();
+
+    const map = renderSeatMap(document.getElementById('map'), {
+      stateOf: id => taken.has(id) ? 'taken' : selected.has(id) ? 'selected' : '',
+      onClick: id => {
+        if (taken.has(id)) return;
+        if (selected.has(id)) selected.delete(id);
+        else {
+          if (selected.size >= EVENT.maxSeatsPerBooking) return toast(`Maksimal ${EVENT.maxSeatsPerBooking} kursi per pemesanan.`);
+          selected.add(id);
+        }
+        update();
+      },
+    });
+
+    const order = EVENT.rows.map(r => r.row);
+    const sorted = () => [...selected].sort((a, b) =>
+      order.indexOf(b[0]) - order.indexOf(a[0]) || a.slice(1) - b.slice(1));
+
+    function update() {
+      map.refresh();
+      const list = sorted();
+      document.getElementById('pickedList').textContent = list.length ? list.join(', ') : 'Belum ada kursi';
+      document.getElementById('total').textContent = EVENT.formatRupiah(list.length * EVENT.price);
+      document.getElementById('btnOrder').disabled = !list.length;
+    }
+
+    async function loadTaken(notify) {
+      try {
+        const d = await fetch('/api/seats').then(r => r.json());
+        taken = new Set(d.taken);
+        const lost = [...selected].filter(s => taken.has(s));
+        lost.forEach(s => selected.delete(s));
+        if (lost.length && notify) toast('Kursi ' + lost.join(', ') + ' baru saja dipesan orang lain.');
+        update();
+      } catch { /* abaikan, coba lagi nanti */ }
+    }
+    loadTaken();
+    setInterval(() => loadTaken(true), 5000);
+
+    // Konfirmasi
+    const confirmModal = document.getElementById('confirm');
+    const cErr = document.getElementById('cErr');
+    document.getElementById('btnOrder').onclick = () => {
+      document.getElementById('cName').textContent = buyer.name;
+      document.getElementById('cWa').textContent = formatWhatsapp(buyer.whatsapp);
+      document.getElementById('cSeats').textContent = sorted().join(', ');
+      document.getElementById('cTotal').textContent = EVENT.formatRupiah(selected.size * EVENT.price);
+      cErr.classList.add('hidden');
+      confirmModal.classList.remove('hidden');
+    };
+    confirmModal.querySelectorAll('[data-close]').forEach(b => b.onclick = () => confirmModal.classList.add('hidden'));
+
+    const btnConfirm = document.getElementById('btnConfirm');
+    btnConfirm.onclick = async () => {
+      btnConfirm.disabled = true;
+      btnConfirm.textContent = 'Memproses...';
+      try {
+        const res = await fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: buyer.name, whatsapp: buyer.whatsapp, seats: sorted() }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          cErr.textContent = data.error || 'Pemesanan gagal.';
+          cErr.classList.remove('hidden');
+          if (res.status === 409) {
+            await loadTaken(false);
+            document.getElementById('cSeats').textContent = sorted().join(', ') || '-';
+            document.getElementById('cTotal').textContent = EVENT.formatRupiah(selected.size * EVENT.price);
+          }
+          return;
+        }
+        location.href = 'sukses.html?kode=' + encodeURIComponent(data.code);
+      } catch {
+        cErr.textContent = 'Tidak dapat terhubung ke server. Coba lagi.';
+        cErr.classList.remove('hidden');
+      } finally {
+        btnConfirm.disabled = false;
+        btnConfirm.textContent = 'Ya, Pesan';
+      }
+    };
+  </script>
+</body>
+</html>

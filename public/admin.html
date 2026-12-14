@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Dashboard Admin &middot; NOBAR YSU</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- Login -->
+  <div class="login-page hidden" id="loginView">
+    <div class="modal-box">
+      <a class="brand" href="/" style="display:block;margin-bottom:22px">Nobar YSU</a>
+      <h2>Login Admin</h2>
+      <p class="sub">Halaman ini hanya untuk panitia.</p>
+      <div class="alert alert-error hidden" id="loginErr"></div>
+      <form id="loginForm">
+        <div class="field"><label for="u">Username</label><input id="u" autocomplete="username" required></div>
+        <div class="field"><label for="p">Password</label><input id="p" type="password" autocomplete="current-password" required></div>
+        <button class="btn btn-red btn-block" type="submit">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dashboard -->
+  <div class="hidden" id="dashView">
+    <nav class="nav static">
+      <a class="brand" href="/">Nobar YSU<small>Admin</small></a>
+      <div class="nav-links">
+        <a href="/" target="_blank">Lihat situs</a>
+        <button class="btn btn-outline btn-sm" id="btnLogout">Keluar</button>
+      </div>
+    </nav>
+    <div class="section">
+      <h2>Laporan Pemesanan &mdash; The Sun Gazer (Sabtu, 26 Des 2026 &middot; 09.30 &middot; CGV fX Sudirman)</h2>
+      <div class="stats">
+        <div class="stat"><small>Pemesanan aktif</small><strong id="stBookings">0</strong></div>
+        <div class="stat"><small>Kursi terjual</small><strong id="stSeats">0</strong></div>
+        <div class="stat"><small>Sisa kursi</small><strong id="stLeft">0</strong></div>
+        <div class="stat"><small>Total tagihan</small><strong id="stTotal">Rp 0</strong></div>
+        <div class="stat"><small>Sudah lunas</small><strong id="stPaid" style="color:var(--green)">Rp 0</strong></div>
+        <div class="stat"><small>Belum dibayar</small><strong id="stPending" style="color:var(--gold)">Rp 0</strong></div>
+      </div>
+
+      <div class="toolbar">
+        <input id="q" placeholder="Cari nama, nomor WA, kode, atau kursi...">
+        <select id="fStatus">
+          <option value="">Semua status</option>
+          <option value="pending">Menunggu pembayaran</option>
+          <option value="paid">Lunas</option>
+          <option value="cancelled">Dibatalkan</option>
+        </select>
+        <button class="btn btn-gray btn-sm" id="btnRefresh">Muat ulang</button>
+        <button class="btn btn-white btn-sm" id="btnCsv">Unduh CSV</button>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>#</th><th>Waktu</th><th>Kode</th><th>Nama</th><th>WhatsApp</th><th>Kursi</th><th>Jml</th><th>Total</th><th>Status</th><th>Aksi</th></tr></thead>
+          <tbody id="tbody"></tbody>
+        </table>
+        <div class="empty hidden" id="empty">Belum ada pemesanan.</div>
+      </div>
+
+      <div class="mini-map">
+        <h2>Denah Terisi</h2>
+        <div class="legend" style="justify-content:flex-start;margin-top:0">
+          <span><i style="background:var(--seat)"></i>Kosong</span>
+          <span><i style="background:#a2761c"></i>Dipesan (belum bayar)</span>
+          <span><i style="background:#1f7a3a"></i>Lunas</span>
+        </div>
+        <div class="seat-scroller" id="map"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/common.js"></script>
+  <script>
+    const STATUS = { pending: 'Menunggu pembayaran', paid: 'Lunas', cancelled: 'Dibatalkan' };
+    const TOKEN_KEY = 'nobar_admin_token';
+    let token = sessionStorage.getItem(TOKEN_KEY);
+    let bookings = [];
+    let totalSeats = EVENT.allSeats().length;
+    let seatState = {};
+
+    const $ = id => document.getElementById(id);
+    const map = renderSeatMap($('map'), { stateOf: id => seatState[id] || '' });
+
+    function show(view) {
+      $('loginView').classList.toggle('hidden', view !== 'login');
+      $('dashView').classList.toggle('hidden', view !== 'dash');
+    }
+
+    async function api(path, opts = {}) {
+      const res = await fetch(path, {
+        ...opts,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token, ...(opts.headers || {}) },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) { logout(); throw new Error(data.error || 'Sesi berakhir'); }
+      if (!res.ok) throw new Error(data.error || 'Gagal');
+      return data;
+    }
+
+    $('loginForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      $('loginErr').classList.add('hidden');
+      const res = await fetch('/api/admin/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: $('u').value.trim(), password: $('p').value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) { $('loginErr').textContent = data.error || 'Login gagal.'; $('loginErr').classList.remove('hidden'); return; }
+      token = data.token;
+      sessionStorage.setItem(TOKEN_KEY, token);
+      $('p').value = '';
+      show('dash');
+      load();
+    });
+
+    function logout() {
+      if (token) fetch('/api/admin/logout', { method: 'POST', headers: { Authorization: 'Bearer ' + token } }).catch(() => {});
+      token = null;
+      sessionStorage.removeItem(TOKEN_KEY);
+      show('login');
+    }
+    $('btnLogout').onclick = logout;
+
+    async function load() {
+      try {
+        const d = await api('/api/admin/bookings');
+        bookings = d.bookings;
+        totalSeats = d.totalSeats;
+        render();
+      } catch (e) { toast(e.message); }
+    }
+
+    function fmtDate(iso) {
+      return new Date(iso).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+    }
+
+    function render() {
+      const active = bookings.filter(b => b.status !== 'cancelled');
+      const seats = active.reduce((n, b) => n + b.seats.length, 0);
+      const sum = arr => arr.reduce((n, b) => n + b.total, 0);
+      $('stBookings').textContent = active.length;
+      $('stSeats').textContent = seats;
+      $('stLeft').textContent = totalSeats - seats;
+      $('stTotal').textContent = EVENT.formatRupiah(sum(active));
+      $('stPaid').textContent = EVENT.formatRupiah(sum(active.filter(b => b.status === 'paid')));
+      $('stPending').textContent = EVENT.formatRupiah(sum(active.filter(b => b.status === 'pending')));
+
+      seatState = {};
+      active.forEach(b => b.seats.forEach(s => seatState[s] = b.status === 'paid' ? 'paid' : 'pending'));
+      map.refresh();
+
+      const q = $('q').value.trim().toLowerCase();
+      const st = $('fStatus').value;
+      const rows = bookings.filter(b => (!st || b.status === st) &&
+        (!q || [b.name, b.whatsapp, formatWhatsapp(b.whatsapp), b.code, b.seats.join(' ')].join(' ').toLowerCase().includes(q)));
+
+      $('empty').classList.toggle('hidden', rows.length > 0);
+      $('empty').textContent = bookings.length ? 'Tidak ada data yang cocok.' : 'Belum ada pemesanan.';
+      $('tbody').innerHTML = rows.map((b, i) => `
+        <tr>
+          <td>${rows.length - i}</td>
+          <td>${escapeHtml(fmtDate(b.createdAt))}</td>
+          <td style="font-family:Consolas,monospace">${escapeHtml(b.code)}</td>
+          <td>${escapeHtml(b.name)}</td>
+          <td><a href="https://wa.me/${escapeHtml(b.whatsapp)}" target="_blank" rel="noopener">${escapeHtml(formatWhatsapp(b.whatsapp))}</a></td>
+          <td class="seats-cell">${escapeHtml(b.seats.join(', '))}</td>
+          <td>${b.seats.length}</td>
+          <td>${EVENT.formatRupiah(b.total)}</td>
+          <td><span class="pill pill-${escapeHtml(b.status)}">${STATUS[b.status] || escapeHtml(b.status)}</span></td>
+          <td><div class="row-actions">
+            ${b.status !== 'paid' && b.status !== 'cancelled' ? `<button data-act="paid" data-code="${escapeHtml(b.code)}">Tandai lunas</button>` : ''}
+            ${b.status === 'paid' ? `<button data-act="pending" data-code="${escapeHtml(b.code)}">Batal lunas</button>` : ''}
+            ${b.status !== 'cancelled' ? `<button class="danger" data-act="cancelled" data-code="${escapeHtml(b.code)}">Batalkan</button>`
+              : `<button data-act="pending" data-code="${escapeHtml(b.code)}">Aktifkan</button>`}
+          </div></td>
+        </tr>`).join('');
+    }
+
+    $('tbody').addEventListener('click', async e => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const { act, code } = btn.dataset;
+      if (act === 'cancelled' && !confirm(`Batalkan pemesanan ${code}? Kursinya akan tersedia lagi untuk pembeli lain.`)) return;
+      try {
+        await api('/api/admin/bookings/' + encodeURIComponent(code), { method: 'PATCH', body: JSON.stringify({ status: act }) });
+        await load();
+      } catch (err) { toast(err.message); }
+    });
+
+    $('q').addEventListener('input', render);
+    $('fStatus').addEventListener('change', render);
+    $('btnRefresh').onclick = load;
+
+    $('btnCsv').onclick = () => {
+      const head = ['No', 'Waktu', 'Kode', 'Nama', 'WhatsApp', 'Kursi', 'Jumlah Kursi', 'Total', 'Status'];
+      const lines = [...bookings].reverse().map((b, i) => [
+        i + 1, new Date(b.createdAt).toLocaleString('id-ID'), b.code, b.name, formatWhatsapp(b.whatsapp),
+        b.seats.join(' '), b.seats.length, b.total, STATUS[b.status] || b.status,
+      ]);
+      const csv = [head, ...lines].map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+      const BOM = String.fromCharCode(0xFEFF); // agar Excel membaca UTF-8
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([BOM + csv], { type: 'text/csv;charset=utf-8' }));
+      a.download = 'laporan-pemesanan-nobar-ysu.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
+
+    if (token) { show('dash'); load(); } else show('login');
+    setInterval(() => { if (token && !document.hidden) load(); }, 15000);
+  </script>
+</body>
+</html>
