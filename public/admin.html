@@ -79,6 +79,7 @@
   <script src="js/common.js"></script>
   <script>
     const STATUS = { pending: 'Menunggu pembayaran', paid: 'Lunas', cancelled: 'Dibatalkan' };
+    const STATUS_SHORT = { pending: 'Belum bayar', paid: 'Lunas', cancelled: 'Dibatalkan' };
     const TOKEN_KEY = 'nobar_admin_token';
     let token = sessionStorage.getItem(TOKEN_KEY);
     let bookings = [];
@@ -168,12 +169,12 @@
           <td>${rows.length - i}</td>
           <td>${escapeHtml(fmtDate(b.createdAt))}</td>
           <td style="font-family:Consolas,monospace">${escapeHtml(b.code)}</td>
-          <td>${escapeHtml(b.name)}</td>
+          <td class="name-cell">${escapeHtml(b.name)}</td>
           <td><a href="https://wa.me/${escapeHtml(b.whatsapp)}" target="_blank" rel="noopener">${escapeHtml(formatWhatsapp(b.whatsapp))}</a></td>
           <td class="seats-cell">${escapeHtml(b.seats.join(', '))}</td>
           <td>${b.seats.length}</td>
           <td>${EVENT.formatRupiah(b.total)}</td>
-          <td><span class="pill pill-${escapeHtml(b.status)}">${STATUS[b.status] || escapeHtml(b.status)}</span></td>
+          <td><span class="pill pill-${escapeHtml(b.status)}" title="${STATUS[b.status] || escapeHtml(b.status)}">${STATUS_SHORT[b.status] || escapeHtml(b.status)}</span></td>
           <td><div class="row-actions">
             ${b.status !== 'paid' && b.status !== 'cancelled' ? `<button data-act="paid" data-code="${escapeHtml(b.code)}">Tandai lunas</button>` : ''}
             ${b.status === 'paid' ? `<button data-act="pending" data-code="${escapeHtml(b.code)}">Batal lunas</button>` : ''}
